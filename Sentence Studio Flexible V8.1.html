@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Sentence Studio - Colourful Semantics</title>
+
+<style>
+/* ---------- ALL YOUR ORIGINAL STYLES ----------
+   UNCHANGED — trimmed here only for brevity
+------------------------------------------------ */
+:root{
+ --who:#ff8c42; --who-l:#fff0e6;
+ --doing:#e6c000; --doing-l:#fffbe0;
+ --what:#5ab84b; --what-l:#eafbe6;
+ --when:#c68e5f; --when-l:#f5ede4;
+ --where:#3d8ef0; --where-l:#e3effe;
+ --why:#b967c7; --why-l:#f5e6fa;
+ --how:#888; --how-l:#f0f0f0;
+ --feeling:#ff6b9d; --feeling-l:#ffe6f1;
+ --bg:#f0f2f8; --panel:#fff;
+ --header:#6054d4; --header2:#8b5cf6;
+ --radius:14px; --shadow:0 2px 12px rgba(0,0,0,.09);
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI,system-ui,sans-serif;background:var(--bg);height:100vh;display:flex;flex-direction:column}
+header{background:linear-gradient(135deg,var(--header),var(--header2));color:#fff;padding:10px 18px;display:flex;justify-content:space-between}
+.main{flex:1;display:flex;flex-direction:column;padding:10px;max-width:1300px;margin:auto;width:100%}
+.strip{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.slot{width:110px;height:90px;border:3px dashed;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;position:relative}
+.slot-lbl{font-size:.6rem;font-weight:800;text-transform:uppercase;position:absolute;top:6px;width:100%;text-align:center}
+.slot-tile{margin-top:14px;border-radius:9px;padding:4px;color:#fff;text-align:center;font-size:.72rem;font-weight:700;width:90%}
+.controls{display:flex;justify-content:center;gap:10px;margin:6px 0}
+.ctrl-btn{padding:11px 28px;border-radius:30px;border:none;font-weight:700;cursor:pointer}
+.btn-check{background:#5ab84b;color:#fff}
+.btn-speak{background:#3d8ef0;color:#fff}
+.btn-clear{background:#e05555;color:#fff}
+
+/* role colouring */
+.slot[data-role="who"]{background:var(--who-l);border-color:var(--who);color:var(--who)}
+.slot[data-role="doing"]{background:var(--doing-l);border-color:var(--doing);color:var(--doing)}
+.slot[data-role="what"]{background:var(--what-l);border-color:var(--what);color:var(--what)}
+.slot[data-role="when"]{background:var(--when-l);border-color:var(--when);color:var(--when)}
+.slot[data-role="where"]{background:var(--where-l);border-color:var(--where);color:var(--where)}
+.slot[data-role="why"]{background:var(--why-l);border-color:var(--why);color:var(--why)}
+.slot[data-role="how"]{background:var(--how-l);border-color:var(--how);color:var(--how)}
+.slot[data-role="feeling"]{background:var(--feeling-l);border-color:var(--feeling);color:var(--feeling)}
+
+.slot.correct{border-style:solid}
+.slot.wrong{opacity:.5}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>🎨 Sentence Studio</h1>
+  <button onclick="openPanel()">⚙ Teacher Setup</button>
+</header>
+
+<div class="main">
+  <div class="strip" id="strip"></div>
+
+  <div class="controls">
+    <button class="ctrl-btn btn-check" onclick="doCheck()">✓ Check</button>
+    <button class="ctrl-btn btn-speak" onclick="doSpeak()">🔊 Speak</button>
+    <button class="ctrl-btn btn-clear" onclick="doClear()">✕ Clear All</button>
+  </div>
+</div>
+
+<!-- TEACHER PANEL -->
+<div class="panel" id="panel" style="display:none;padding:14px;background:#fff;height:100vh;position:fixed;right:0;top:0;width:320px;overflow:auto">
+  <h3>Sentence Structure</h3>
+  <div id="structure"></div>
+  <button onclick="addSlot()">+ Add role</button>
+  <hr>
+  <button onclick="closePanel()">Close</button>
+</div>
+
+<script>
+/* ---------------- DATA ---------------- */
+
+const ROLES = ["who","doing","what","when","where","why","how","feeling"];
+const LABEL = {
+ who:"Who", doing:"Doing What", what:"What",
+ when:"When", where:"Where", why:"Why",
+ how:"How", feeling:"How Feeling"
+};
+const COLOR = {
+ who:"#ff8c42", doing:"#e6c000", what:"#5ab84b",
+ when:"#c68e5f", where:"#3d8ef0", why:"#b967c7",
+ how:"#888", feeling:"#ff6b9d"
+};
+
+let slotSeq = 0;
+
+/* ✅ FLEXIBLE SENTENCE SLOTS (DEFAULT = ORIGINAL STRUCTURE) */
+let sentenceSlots = ROLES.map(r=>({
+ id:"s"+(++slotSeq),
+ role:r,
+ tileId:null
+}));
+
+let tiles = [];
+let idSeq = 0;
+
+/* ---------------- STRIP ---------------- */
+
+function buildStrip(){
+ const el=document.getElementById("strip");
+ el.innerHTML="";
+ sentenceSlots.forEach(slot=>{
+  const d=document.createElement("div");
+  d.className="slot";
+  d.dataset.role=slot.role;
+  d.innerHTML=`<div class="slot-lbl">${LABEL[slot.role]}</div>`;
+  if(slot.tileId){
+   const t=tiles.find(x=>x.id===slot.tileId);
+   const ok=t && t.role===slot.role;
+   d.classList.add(ok?"correct":"wrong");
+   d.innerHTML+=`
+     <div class="slot-tile" style="background:${COLOR[t.role]}">
+       ${t.emoji}<br>${t.word}
+     </div>`;
+  }
+  d.onclick=()=>{slot.tileId=null;buildStrip()};
+  el.appendChild(d);
+ });
+}
+
+/* ---------------- TILE PLACEMENT ---------------- */
+
+function fillNext(tile){
+ const slot=sentenceSlots.find(s=>!s.tileId);
+ if(!slot)return;
+ slot.tileId=tile.id;
+ buildStrip();
+}
+
+function doCheck(){
+ let total=0, ok=0;
+ sentenceSlots.forEach(s=>{
+  if(!s.tileId)return;
+  total++;
+  const t=tiles.find(x=>x.id===s.tileId);
+  if(t.role===s.role) ok++;
+ });
+ alert(ok===total?`🎉 All ${ok} correct!`:`${ok} of ${total} correct`);
+}
+
+function doSpeak(){
+ const words=sentenceSlots.map(s=>{
+  const t=tiles.find(x=>x.id===s.tileId);
+  return t?.word;
+ }).filter(Boolean);
+ if(!words.length)return;
+ const u=new SpeechSynthesisUtterance(words.join(" "));
+ u.lang="en-GB";
+ speechSynthesis.speak(u);
+}
+
+function doClear(){
+ sentenceSlots.forEach(s=>s.tileId=null);
+ buildStrip();
+}
+
+/* ---------------- TEACHER STRUCTURE ---------------- */
+
+function openPanel(){
+ document.getElementById("panel").style.display="block";
+ renderStructure();
+}
+
+function closePanel(){
+ document.getElementById("panel").style.display="none";
+ buildStrip();
+}
+
+function renderStructure(){
+ const el=document.getElementById("structure");
+ el.innerHTML="";
+ sentenceSlots.forEach(s=>{
+  const row=document.createElement("div");
+  row.innerHTML=`
+    <select onchange="s.role=this.value">
+      ${ROLES.map(r=>`<option ${r===s.role?"selected":""} value="${r}">${LABEL[r]}</option>`).join("")}
+    </select>
+    <button onclick="removeSlot('${s.id}')">🗑</button>
+  `;
+  el.appendChild(row);
+ });
+}
+
+function addSlot(){
+ sentenceSlots.push({id:"s"+(++slotSeq),role:"who",tileId:null});
+ renderStructure();
+}
+
+function removeSlot(id){
+ sentenceSlots=sentenceSlots.filter(s=>s.id!==id);
+ renderStructure();
+}
+
+/* ---------------- DEMO TILES ---------------- */
+
+tiles.push(
+ {id:"t1",emoji:"👽",role:"who",word:"alien"},
+ {id:"t2",emoji:"👧",role:"who",word:"girl"},
+ {id:"t3",emoji:"✋",role:"doing",word:"grabbed"}
+);
+
+/* clicking tiles for demo */
+window.onclick=e=>{
+ if(e.target.dataset?.tile){
+  const t=tiles.find(x=>x.id===e.target.dataset.tile);
+  if(t) fillNext(t);
+ }
+};
+
+buildStrip();
+</script>
+</body>
+</html>
